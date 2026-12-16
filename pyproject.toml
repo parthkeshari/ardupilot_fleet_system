@@ -1,0 +1,16 @@
+[project]
+name = "ardupilot-fleet"
+version = "0.1.0"
+description = "Interactive multi-vehicle ArduCopter SITL fleet controller"
+requires-python = ">=3.8"
+dependencies = ["pymavlink"]
+
+[project.scripts]
+ardupilot-fleet = "ardupilot_fleet.cli:main"
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
