@@ -20,7 +20,9 @@ def connect_fleet(count, timeout=None):
     print(f'Waiting for {count} heartbeat(s) in parallel (up to {timeout} s)...')
     by_system_id = {}
     pending = set(range(count))
-    deadline = time.monotonic() + timeout
+    start = time.monotonic()
+    deadline = start + timeout
+    next_report = start + 15
     while pending and time.monotonic() < deadline:
         for index in tuple(pending):
             link = links[index]
@@ -45,6 +47,12 @@ def connect_fleet(count, timeout=None):
                 print(f'Drone {system_id} connected on UDP port {port}.')
                 break
         if pending:
+            now = time.monotonic()
+            if now >= next_report:
+                waiting = ', '.join(str(i + 1) for i in sorted(pending))
+                print(f'  {count - len(pending)}/{count} connected after '
+                      f'{now - start:.0f} s; still waiting on drone(s): {waiting}', flush=True)
+                next_report = now + 15
             time.sleep(0.1)
     if pending:
         missing = ', '.join(str(i + 1) for i in sorted(pending))

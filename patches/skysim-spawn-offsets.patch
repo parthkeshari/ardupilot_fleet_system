@@ -1,0 +1,75 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index 081d70d..5ee1219 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -11,6 +11,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <csignal>
++#include <array>
+ #include <fstream>
+ #include <memory>
+ #include <mutex>
+@@ -160,6 +161,17 @@ struct Options {
+     // Simulated radio field loaded at startup (docs/RADIO.md); PUT /radio can replace it later.
+     std::string radio_spec;
+     double spacing_m = 5.0; // east spacing between spawn positions (fleet airspace layout)
++    // --spawn-offsets FILE: one "north,east" line (metres) per vehicle, in instance order.
++    // When set it replaces the east-spaced line, so a caller can lay the fleet out as a grid.
++    std::vector<std::array<double, 2>> spawn_offsets;
++
++    // North/east spawn position of the vehicle `index` places after the base instance.
++    std::array<double, 2> spawn_ne(int index) const {
++        if (index >= 0 && static_cast<size_t>(index) < spawn_offsets.size()) {
++            return spawn_offsets[static_cast<size_t>(index)];
++        }
++        return {0.0, spacing_m * index};
++    }
+ };
+ 
+ // A whole number in [lo, hi], or exit with the bad-option code: these set thread counts and
+@@ -394,6 +406,23 @@ Options parse_args(int argc, char **argv) {
+             o.radio_spec = need_value("--radio-spec");
+         } else if (std::strcmp(argv[i], "--spacing") == 0) {
+             o.spacing_m = std::atof(need_value("--spacing"));
++        } else if (std::strcmp(argv[i], "--spawn-offsets") == 0) {
++            std::ifstream in(need_value("--spawn-offsets"));
++            if (!in) {
++                std::fprintf(stderr, "skysim: cannot open --spawn-offsets file\n");
++                std::exit(2);
++            }
++            std::string line;
++            while (std::getline(in, line)) {
++                double north = 0.0, east = 0.0;
++                if (line.empty()) continue;
++                if (std::sscanf(line.c_str(), "%lf,%lf", &north, &east) != 2) {
++                    std::fprintf(stderr, "skysim: bad --spawn-offsets line '%s' (want north,east)\n",
++                                 line.c_str());
++                    std::exit(2);
++                }
++                o.spawn_offsets.push_back({north, east});
++            }
+         } else {
+             std::fprintf(stderr, "skysim: unknown arg %s\n", argv[i]);
+             std::exit(2);
+@@ -956,8 +985,8 @@ struct App {
+         bp.inertia_diag_frd = {slot->params.inertia_diag[0], slot->params.inertia_diag[1],
+                                slot->params.inertia_diag[2]};
+         // Spawn on a 5 m east-spaced line by instance offset (deterministic, collision-free).
+-        bp.start_pos_ned = {0.0, opt.spacing_m * (instance - opt.base_instance),
+-                            -(bp.half_extents_frd[2] + 0.005)};
++        const auto ne = opt.spawn_ne(instance - opt.base_instance);
++        bp.start_pos_ned = {ne[0], ne[1], -(bp.half_extents_frd[2] + 0.005)};
+         slot->body_id = world->add_vehicle(bp);
+         slot->home_ned = bp.start_pos_ned;
+         slot->state = world->get_state(slot->body_id);
+@@ -1715,7 +1744,8 @@ int main(int argc, char **argv) {
+             bp.mass_kg = slot->params.mass_kg;
+             bp.inertia_diag_frd = {slot->params.inertia_diag[0], slot->params.inertia_diag[1],
+                                    slot->params.inertia_diag[2]};
+-            bp.start_pos_ned = {0.0, opt.spacing_m * i, -(bp.half_extents_frd[2] + 0.005)};
++            const auto ne = opt.spawn_ne(i);
++            bp.start_pos_ned = {ne[0], ne[1], -(bp.half_extents_frd[2] + 0.005)};
+             slot->body_id = app.world->add_vehicle(bp);
+             slot->state = app.world->get_state(slot->body_id);
+             app.fleet.push_back(std::move(slot));
