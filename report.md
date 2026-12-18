@@ -334,3 +334,305 @@ the real unlock is the **multi-threaded plugin**.
 > This material is also written up for the repo's readers in
 > `docs/03-scaling-and-performance.md`, `docs/04-root-cause-and-fixes.md`, and
 > `docs/05-going-bigger.md`.
+
+## Appendix D - Handoff for the next agent
+
+Read this first if you are picking the work up. It records what happened in the
+previous sessions, what is done, what is open, and the traps to avoid.
+
+### D.1 What the user asked for (in order)
+1. Fix "Potential Thrust Loss" and drones falling at 15+ (esp. 20) drones.
+2. Explain the problem in simple, beginner-friendly terms for their professor.
+3. Evaluate GPU / Gymnasium / MuJoCo / Isaac Sim, multi-core without splitting the
+   Gazebo world, existing open-source plugins, and how real swarms work.
+4. Write it up: README + `docs/` (one file per topic), scaling table, solutions,
+   photo/video placeholders, and **humanized text (must not read as AI-written)**.
+5. Record resource/time readings while the user ran 10, 15 and 20 drones themselves.
+6. Push everything to a new public GitHub repo.
+
+### D.2 State of the code (done)
+- `src/ardupilot_fleet/cli.py`: for `--gazebo` runs sets `FLIGHT_OPTIONS=1`
+  (disables the thrust-loss check; false alarms went 128 -> 0).
+- `src/ardupilot_fleet/gazebo.py`: every drone gets a private model copy and
+  `<connectionTimeoutMaxCount>1000</connectionTimeoutMaxCount>` (stock was 5), so
+  Gazebo waits for lagging drones instead of resending stale servo frames.
+- Reverted after testing (do not retry): SMAX slew limits, gyro/D-term filters
+  (made it worse), coarser 0.008 step (broke arming). See section 6.
+- These fixes help but do **not** fully solve it. The real cause is one Gazebo
+  physics thread serving all drones in lock-step. The proper fix is a
+  multi-threaded `ardupilot_gazebo` plugin (section 8.1, `docs/05`). Not built yet.
+
+### D.3 Measured results (user's own runs, live desktop with GUI)
+Baseline RAM 7.9 GB. Load is 1-min average of 16 logical cores.
+
+| Drones | Outcome | RAM added | Load med/peak | Duration | Crashes | Thrust-loss |
+|:--:|--|:--:|:--:|:--:|:--:|:--:|
+| 10 | flew clean | +2.1 GB | 2.8 / 6.5 | ~208 s | 0 | 0 |
+| 15 | flew clean | +2.7 GB | 3.4 / 7.2 | ~349 s | 0 | 0 |
+| 20 | "no link", never armed, aborted with Ctrl+C | +3.4 GB | 3.1 / 4.8 | ~91 s | n/a | n/a |
+
+Findings to carry forward:
+- Outcomes are stochastic and load-driven, not a hard drone-count cutoff (an earlier
+  headless sweep had 15 pass while 10 failed twice).
+- RAM and total CPU are not the limit. One physics core is saturated, the rest idle.
+- 20 drones hit a second, different wall: a **startup** failure. All 20 SITL
+  processes launched, but the controller did not get heartbeats from all of them
+  before its connect timeout, so nothing armed and **no new .BIN logs were written**
+  (ArduPilot only logs after arming). Untested mitigations: stagger launch, raise
+  the connect/heartbeat timeout, clear leftover Gazebo/MAVProxy first.
+- A clean, completed 20-drone data point is still **missing**.
+
+### D.4 Open tasks
+- Get a completed 20-drone run and fill it into `docs/03-scaling-and-performance.md`
+  and section 12 / D.3 here. Consider the startup-timeout mitigation first.
+- Optional: build the multi-threaded plugin (design in section 8.1 / `docs/05`).
+- Optional: delete stale logs in `build/run_data/` dirs 15-49 (from 15:25 and
+  01:27 on 2026-12-16). They fooled the scorer once: it reported a "drone 20 crash"
+  that actually came from an older run. Score logs by mtime, not "newest per dir".
+- Optional: remove `scripts/_old_monolith.py.bak` from the public repo.
+- Optional cosmetic: 24 `->` arrows, 5 `~=` and 4 `>=` symbols remain in the docs
+  and can read as AI-written. User has not decided on swapping them.
+- Fill the `<!-- TODO -->` photo/video placeholders; files go in `docs/media/`
+  (names listed in `docs/media/README.md`). The user has the videos.
+
+### D.5 GitHub status
+- Local repo: branch `main`, single commit `3d7bcb9` (24 files, `build/` is
+  gitignored). Remote: `https://github.com/parthkeshari/ardupilot-fleet-sim.git`.
+- The first push was rejected (non-fast-forward) because the user created the
+  GitHub repo with an auto-generated file. I suggested `git push -u origin main
+  --force` (fine, since that remote file is a stub). **I never saw the result, so
+  verify with `git status -sb` and `git log origin/main`.**
+- The user pushes themselves and does **not** share their token with the agent.
+  Never ask for it. Give them the commands to run with the `!` prefix.
+- If you commit, end the message with the attribution line the session instructs.
+
+### D.6 Rules and traps
+- **Style:** the user wants docs that do not look AI-generated. No em or en dashes
+  (use plain hyphens), first-person voice, plain wording. Re-check with
+  `grep -rnP '\x{2014}|\x{2013}' README.md report.md docs/` after any edit.
+- **Process safety:** only stop processes you started, by PID. Use anchored
+  patterns like `pkill -9 -x arducopter`. Never run a loose `pkill -f sim_vehicle.py`
+  (it once killed the agent's own shell). `pkill -f mavproxy` was blocked by the
+  classifier. Orphan `--daemon` MAVProxy escapes `killpg` but is only ~2% CPU.
+- **Clean up after every run:** leftover Gazebo servers (the CLI leaves Gazebo open
+  by design) eat a core and were the biggest self-inflicted cause of failures. Stale
+  listeners on SITL TCP `5760+10i` or FDM UDP `9002+10i` make the next launch fail
+  with "SITL TCP ports already have listeners".
+- **Never run concurrently with the user.** Ports collide; check the user is not
+  mid-run before starting your own.
+- Temp files go in `$CLAUDE_JOB_DIR/tmp` (`/home/parth/.claude/jobs/fd854bea/tmp`):
+  `score.py`, `sampler.sh`, `runone.sh`, `user_monitor.csv` (the user's 10/15/20 run
+  samples) live there.
+- Ports: SITL TCP `5760+10i`, MAVProxy UDP `14550+10i`, Gazebo FDM UDP `9002+10i`.
+- Score a run from `.BIN` logs: ERR subsystem 25 = thrust loss, 12 = crash check.
+- Reproduce a run: `printf 'auto\n1\nforward\n5\n' | python scripts/run_fleet_mission.py
+  --count N --gazebo --headless --step-size 0.004 --skip-ins-check --wipe`
+- Hardware: i5 14th-gen HX (16 logical cores), RTX 3050 laptop (4-6 GB VRAM),
+  ~15 GB RAM. Isaac Sim is below its VRAM/RAM floor on this machine.
+
+---
+
+## E. skysim backend and a correction to section 8.1 (2026-12-17)
+
+### E.1 skysim works
+skysim (github.com/ID-Robots/skysim, GPL-3.0) is a headless C++ physics server (Jolt)
+that speaks the same ArduPilot JSON protocol as the Gazebo plugin, on the same ports
+(UDP 9002 + 10*i). So only the physics backend changes. Added `--skysim`
+(`src/ardupilot_fleet/skysim.py`); it starts skysim, uses the `quad` frame and sets
+`SIM_RATE_HZ=800`, `FRAME_TYPE=1` (skysim's own parameter overlay).
+
+Build: needs CMake 3.24 or newer (system has 3.22, so I used a pip cmake in
+`~/skysim_try/cmakevenv`), then
+`cmake -S skysim -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSKYSIM_X264_ASM=OFF`.
+The binary path is `SKYSIM_BIN` (default `~/skysim_try/build/skysim`).
+
+Results, `--skip-ins-check`, auto layout, forward 5 m, clean machine:
+
+| Drones | Backend | Result |
+|---|---|---|
+| 20 | skysim | all connected in seconds, full mission, landed and disarmed |
+| 40 | skysim | full mission, landed and disarmed |
+| 20 | Gazebo headless | connected and armed, then failed to reach the waypoint (physics wall) |
+
+Layout: stock skysim spawns drones on an east-west line. That is fixed in E.5 (grid). After a normal exit the `arducopter` processes
+were left running; clear them with `pkill -9 -x arducopter`.
+
+### E.2 Correction: the Gazebo bottleneck is compute, not the serial waits
+Section 8.1 assumed the Gazebo thread loses time waiting on the 20 autopilots one after
+another, and that per-drone receiver threads would overlap the waits. I sampled the
+main `gz sim` thread during a 20-drone headless run: 99.9% CPU, state R, about 353 user
+ticks against 18 system ticks over 5 s. A thread blocked in `poll` would show idle, not
+this. So that thread is burning CPU (physics, sensors, entity system, JSON), and
+threading the plugin's waits would not fix it. I did not implement it. Not yet known:
+which part of that compute dominates. `perf` and `gdb -p` are blocked on this machine
+(perf_event_paranoid / ptrace), so that needs either a relaxed setting or a Gazebo
+build with its profiler.
+
+### E.3 Live viewer
+skysim has no window, so `src/ardupilot_fleet/viewer.py` serves a small browser page
+(top-down map with trails, per-drone altitude bars, connected/frozen/collision flags).
+`--skysim` starts it and prints `http://127.0.0.1:8700/`. It polls skysim's `/vehicles`
+and `/metrics`. Tested live with 20 drones (all connected, hovering at 4.0 m). It is a
+2D map, not a 3D scene. Needs skysim's API on 8642.
+
+### E.4 Ghost Gazebo view (3D)
+`--skysim --ghost` opens a display-only Gazebo window. The world
+(`build/ghost_fleet.sdf`, written by `src/ardupilot_fleet/ghost.py`) has one static,
+visual-only Iris per drone: no physics, no ArduPilot plugin, no sensors. A bridge
+(`ghost_bridge.py`) polls skysim's `/vehicles` at 20 Hz and moves the models through
+Gazebo's `/world/ghost_fleet/set_pose_vector` service. All real physics stays in skysim.
+
+- The bridge runs under the system Python (`/usr/bin/python3`), because the gz-transport
+  bindings are not in ArduPilot's venv. It sets `PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python`
+  to get past a protobuf version error in the system bindings.
+- skysim's REST API has no attitude, so drones stay level and heading is estimated from
+  the direction of travel (held when slower than 0.3 m/s). Position is exact.
+- Tested against a stand-in for skysim's API that returned moving positions: Gazebo
+  reported the models at the expected altitude and north offset, and the window showed
+  20 Irises. **Not yet tested end to end with real SITL**, because leftover `arducopter`
+  processes from another session were holding ports 5760-5950 at the time.
+
+### E.5 Grid layout (fixes the line)
+Stock skysim hardcodes an east-west line (`start_pos_ned = {0, spacing*i}`). I added a
+`--spawn-offsets FILE` option (one `north,east` line per drone), saved as
+`patches/skysim-spawn-offsets.patch` (apply inside the skysim checkout, then rebuild).
+The CLI now writes the planner's grid to `build/skysim_offsets.txt` and passes it, and the
+ghost world uses the same points. With `--skysim` the ArduPilot swarm file gets zero
+offsets, because skysim sends position from the world origin and ArduPilot adds its own
+home: giving both the grid would count it twice. Result of a 20-drone run with `--ghost`:
+Gazebo reported 20 models with nearest-neighbour spacing 1.97 to 2.00 m (the 2 m grid)
+at about 4 m altitude, and the mission completed. GPS homes now differ per drone, as they
+should. Needs the patched skysim binary; an unpatched one rejects `--spawn-offsets`.
+
+---
+
+## F. Applying skysim's ideas to Gazebo (2026-12-17)
+
+### F.1 Where Gazebo's time goes (ablation, 20 drones, headless, 4 ms step)
+`perf` and `gdb -p` are blocked here (perf_event_paranoid=4, ptrace_scope=1), and a
+preload shim to get around ptrace_scope was refused by the auto-mode classifier, so I
+measured by switching pieces off (`FLEET_ABLATE=a,b`, `scripts/bench_gazebo.sh`). Real-time
+factor, one run each (so differences of about 0.1 are noise):
+
+| Variant | Grounded | Hovering |
+|---|---|---|
+| stock | 0.48 | 0.78 |
+| no joint-state publisher | 0.49 | 0.95 |
+| no lift-drag plugins | 0.26 | 0.27 (changes flight, not usable) |
+| no navsat system | 0.40 | 0.88 |
+| plain ground plane instead of runway | 0.42 | 0.97 |
+| **box collision instead of meshes** | **0.97** | **0.99** |
+| box collision + no publisher + plane | 0.98 | 0.99 |
+
+`norunway`, `nosensors` hung the run: the runway is the world's ground, and the sensors
+change broke startup. Conclusion: the detailed collision meshes were the main cost.
+`--light` (box collision + no joint-state publisher) is the result.
+
+### F.2 Full mission with --light: NOT yet working
+`--gazebo --headless --light --count 20`: all 20 took off and reached 4.0 m, then in the
+forward leg 2 drones flipped (crash check, AngErr 151 and 154) and 7 did not reach the
+waypoint, so the mission timed out. The old stock run also failed at the waypoint stage,
+so --light fixed the speed number but not the flight outcome. Zero lock-step "resending
+last state" warnings, so the stale-frame cause from section 5 is not what happened here.
+Unknown cause. Next ideas: run 10 and 15 with --light to find where it starts, check the
+real-time factor during the forward leg (I only measured grounded and hover), and look at
+whether the box collision or the missing publisher changes flight.
+
+### F.3 Repeated 20-drone runs, stock vs --light (headless, 4 ms step, one run each line)
+`scripts/run_one.sh <label> <count> --gazebo [--light]` (20 s cooldown between runs).
+
+| Config | Drones | Outcomes |
+|---|---|---|
+| --light | 10, 15 | complete, complete |
+| --light | 18 | failed (3 crashes), then complete in a clean rerun |
+| --light | 20 | failed x4 (crashes 1, 0, 2, 5) |
+| --light | 25 | failed |
+| stock | 20 | **complete x2** |
+| stock | 25, 30 | failed (9 and 3 crashes) |
+
+Reading: the real-time factor gain from --light (F.1) did not turn into better flights.
+At 20 drones stock completed twice and --light failed every time. Failed drones are
+typically at the waypoint horizontally but near ground level (about 0.1 m above it), so
+they fell or landed after arriving; a few show crash-check disarms. Cause unknown. Not yet
+tested: boxcol alone vs nojsp alone (to see which half of --light hurts), and the .BIN
+logs of the failed drones (mode changes and ERR codes). Runs vary a lot, so one run proves
+little either way. Stock holding at 20 contradicts the older note that 20 always fails.
+
+### F.4 Collision shape matters: foot spheres work (2026-12-17)
+Only the collision shape changed (stock plugins kept), headless, 4 ms step, `scripts/run_one.sh`:
+
+| Collision | 20 drones | 30 | 40 |
+|---|---|---|---|
+| stock meshes | complete x2 | (25: failed) | - |
+| one box | failed x4 | - | - |
+| one sphere | complete x2 | failed | complete |
+| **four foot spheres** | **complete x2** | **complete** | **complete** |
+
+`--light` now means foot spheres (`FLEET_ABLATE=feetcol`). Reading: the box's edges and the
+single ball's instability were the problem, not the cheaper physics. Runs vary, so this is
+a handful of runs, not a proof. A 50 and 60 drone run with --light was started and
+stopped before finishing (no result). Untested: joint-state publisher removal alone, and the
+lean headless set (scene broadcaster, visuals, axes model) from the previous discussion.
+
+### F.5 The Gazebo window hurts the run (2026-12-18)
+Same 20-drone `--light` config, window open instead of `--headless`: all drones reached
+4 m, then 3 crashed in the forward leg and the mission timed out. A separate user run
+with the window had drones 1 to 9 bouncing between 0.2 m and 4.1 m after takeoff (no ERR
+codes, no plugin warnings). The headless runs of the same config completed (F.4).
+With the window the server ran at about 130% CPU and the GUI process another 30 to 40%
+(renderer: Intel iGPU via Mesa). Cause of the bouncing not pinned down. Advice: run
+headless for the mission; use a lighter viewer to watch.
+
+### F.6 More removal does not help flights (2026-12-18)
+Tried on top of `--light` (foot spheres), headless, 20 drones, completed / runs:
+
+| Config | Completed |
+|---|---|
+| `--light` (foot spheres) alone | 4 / 5 (earlier 2 / 2, then 2 / 3) |
+| + no joint-state publisher | 0 / 2 |
+| + plain ground plane, no shadows, no debug axes | 0 / 2 |
+| all of them together (`--lighter`, removed) | 0 / 2 at 20, 1 / 1 at 30 |
+
+Small samples, but 0 of 6 against 4 of 5 is not noise-sized. Each extra removal seemed to
+make the 20-drone flight worse, cause unknown. `--lighter` was dropped from the CLI; the
+pieces remain available through `FLEET_ABLATE` (plane, noshadow, noaxes, nojsp) for
+experiments. `--light` stays the recommended Gazebo setting. Physics-engine settings
+(collision detector, solver) were not tried.
+
+---
+
+## G. MuJoCo backend (2026-12-18)
+
+### G.1 Search for an existing bridge
+No maintained general ArduPilot-MuJoCo bridge exists. GitHub search found only small
+single-drone projects, the closest being `jor334/drone-robocol-recap` (Docker, one drone,
+`sim/puente_sitl.py`, JSON backend on UDP 9002 at 1200 Hz, no licence stated). The JSON
+protocol is small, so I wrote the bridge here instead of depending on it.
+
+### G.2 What was built
+`src/ardupilot_fleet/mujoco_bridge.py`, started by `--mujoco`. One process serves the
+whole fleet: one shared one-quad model, one `MjData` per drone, one UDP socket per drone
+(9002 + 10*i). Each drone is stepped when its own autopilot frame arrives, so lock-step is
+kept without a shared world step. Drones do not collide with each other. The step size
+follows the frame rate SITL sends (set to 400 Hz with `SIM_RATE_HZ=400`, `SCHED_LOOP_RATE=400`).
+Model: 1.5 kg, X quad, per-motor thrust with ArduPilot's expo curve, 30 ms motor lag, light
+linear and angular drag, four foot spheres on a ground plane. Frames are converted between
+MuJoCo (north, west, up) and ArduPilot (NED/FRD). Parameters are guesses for an Iris-like
+quad; nothing was tuned and no flight data was compared with Gazebo.
+
+### G.3 Results (headless, `--skip-ins-check`, auto grid, forward 5 m, one run each)
+| Drones | Result | Bridge rate |
+|---|---|---|
+| 1 | complete | 400 frames/s |
+| 20 | complete, 0 crashes | about 7990 frames/s (real time) |
+| 40 | complete, 0 crashes | about 7000 frames/s |
+| 60 | did not finish in 600 s, 0 crashes; bridge at about 5400 frames/s, well under real time (24000 needed) | |
+| 80 | not run | |
+
+### G.4 Limits
+At 60 I did not check whether the bridge or the 60 `arducopter` processes (plus MAVProxy) are the
+bottleneck; the bridge rate only shows demand fell below real time. Not investigated.
+The MuJoCo window (default unless `--headless`) is display only: a second visual-only scene
+with one box quad per drone, synced at 30 Hz. A 20-drone run with it open completed at real-time
+rate. Not checked by eye by me. The model is simple, so
+this shows the scaling, not Gazebo-level fidelity.

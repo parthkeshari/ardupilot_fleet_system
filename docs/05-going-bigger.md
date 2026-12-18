@@ -23,7 +23,26 @@ A couple of ideas come up every time, so here's why they're dead ends:
   Gymnasium is an interface for reinforcement-learning environments, not a physics
   engine. It changes nothing about the simulation speed.
 
-## Option 1 - Multi-thread the Gazebo plugin (best fit, keeps one world)
+## Update: what I tried after writing this
+
+I never built the threaded plugin. While measuring, I sampled the main Gazebo thread
+during a 20 drone headless run and it was at 99.9% CPU, not waiting. So the time is
+going into computing (physics, sensors, scene), and overlapping the waits would not
+fix it. The idea below is probably wrong, so read it as a record, not a plan.
+
+What I did instead:
+
+- Switched the physics engine: skysim and a MuJoCo bridge both held 20 and 40 drones
+  ([docs/06](06-other-physics-backends.md)).
+- Tried making Gazebo cheaper. Swapping the detailed collision meshes for four foot
+  spheres took the real-time factor from about 0.5 to about 1.0 at 20 drones, and 20,
+  30 and 40 drone runs then completed. A single box or ball as collision was worse.
+  Removing more (joint-state publisher, runway ground, shadows) made flights worse
+  again, for reasons I did not find.
+- The Gazebo window itself hurt: the same 20 drone run completed headless but had
+  crashes with the window open.
+
+## Option 1 - Multi-thread the Gazebo plugin (original idea, probably not the fix)
 
 Right now the `ardupilot_gazebo` plugin services drones in a line each physics step:
 drone 1 → wait → drone 2 → wait → … (~0.85 ms each, ≈17 ms for 20 drones). The fix is

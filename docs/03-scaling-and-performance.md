@@ -115,6 +115,19 @@ Until the architectural fix lands, these raise your odds of a clean run a lot:
 For *reliable* large fleets (no coin-flip), the real fix is parallelising the
 physics work - see [docs/05 - Going bigger](05-going-bigger.md).
 
+## Later runs (headless, one run each, so noisy)
+
+| Setup | 20 drones | 30 | 40 |
+|--|--|--|--|
+| Gazebo, stock meshes | completed twice, but failed in other batches | failed (25 and 30) | - |
+| Gazebo `--light` (foot spheres) | 4 of 5 completed | completed | completed |
+| skysim | completed | - | completed |
+| MuJoCo bridge | completed | - | completed |
+
+The `--light` runs had a real-time factor near 1.0, against about 0.5 for stock. Runs
+vary a lot, so these are hints, not proof. Details in [docs/05](05-going-bigger.md) and
+[docs/06](06-other-physics-backends.md).
+
 <!-- TODO: a chart of load vs outcome, or drones vs wall-time - media/scaling_chart.png -->
 
 ## Reproducing this

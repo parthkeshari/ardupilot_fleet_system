@@ -42,7 +42,11 @@ You'll get a few prompts (spawn layout, number of waypoints, direction, distance
 |------|--------------|
 | `--count N` | Fleet size. Prompts if you leave it off. |
 | `--gazebo` | Show the fleet in Gazebo Harmonic (otherwise ArduPilot's built-in physics). |
-| `--headless` | Run Gazebo with no GUI window. Much lighter; good for big fleets or servers. |
+| `--headless` | Run Gazebo (or the MuJoCo bridge) with no GUI window. Much lighter; good for big fleets or servers. |
+| `--light` | Gazebo only: four small foot spheres instead of the detailed collision meshes. About doubles the real-time factor at 20 drones. |
+| `--skysim` | Use the skysim physics server instead of Gazebo. See [docs/06](06-other-physics-backends.md). |
+| `--ghost` | With `--skysim`: open a display-only Gazebo window that mirrors the fleet. |
+| `--mujoco` | Use the built-in MuJoCo bridge. Opens a MuJoCo window unless `--headless`. Needs `pip install mujoco`. |
 | `--step-size S` | Gazebo physics step in seconds (default 0.001). `0.004` is the usual choice for bigger fleets - see [docs/03](03-scaling-and-performance.md). |
 | `--skip-ins-check` | Skip ArduPilot's accel-consistency arming check. Useful because a lagging sim keeps resetting that check. Simulation only. |
 | `--wipe` | Wipe the SITL virtual EEPROM on launch (clean parameters). |

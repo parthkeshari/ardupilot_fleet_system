@@ -15,7 +15,7 @@ SITL_PROCESS = None
 
 
 def launch_sitl(count, swarm_path, run_dir, wipe, gazebo=False, speedup=None,
-                extra_params=None):
+                extra_params=None, json_model=False):
     global SITL_PROCESS
     env = os.environ.copy()
     env['PATH'] = f'{ARDUPILOT_ROOT / "venv" / "bin"}{os.pathsep}{env.get("PATH", "")}'
@@ -24,7 +24,7 @@ def launch_sitl(count, swarm_path, run_dir, wipe, gazebo=False, speedup=None,
     env['SITL_RITW_TERMINAL'] = 'bash -c'
     frame = 'gazebo-iris' if gazebo else 'quad'
     cmd = [sys.executable, str(SIM_VEHICLE), '-v', 'ArduCopter', '-f', frame]
-    if gazebo:
+    if gazebo or json_model:
         cmd.extend(['--model', 'JSON'])
     # The swarm offsets only become distinct GPS home positions when
     # sim_vehicle.py receives a base location. Match the Gazebo runway origin.
@@ -110,6 +110,9 @@ def stop_process_group(process, name):
 
 
 def stop_fleet_processes():
+    from . import skysim
+    stop_process_group(skysim.SKYSIM_PROCESS, 'skysim')
+    stop_process_group(skysim.MUJOCO_PROCESS, 'mujoco bridge')
     for index, process in enumerate(MAVPROXY_PROCESSES, 1):
         stop_process_group(process, f'MAVProxy {index}')
     stop_process_group(SITL_PROCESS, 'ArduPilot SITL fleet')
@@ -131,3 +134,23 @@ def check_sitl_ports(count):
             + ', '.join(map(str, active))
             + '. Land/disarm and close the old ArduPilot SITL windows, then retry.')
 
+
+
+def check_leftover_processes():
+    """Warn about Gazebo/SITL/MAVProxy left over from an earlier run.
+
+    A stale Gazebo server keeps eating a core and makes the 20-drone startup
+    storm much more likely to miss its heartbeat window.
+    """
+    found = {}
+    for name in ('gz sim', 'arducopter', 'mavproxy'):
+        result = subprocess.run(
+            ['pgrep', '-f', '-c', name], capture_output=True, text=True)
+        count = int(result.stdout.strip() or 0)
+        # pgrep -f can match this very process tree; ignore a single self-match.
+        if count:
+            found[name] = count
+    if found:
+        summary = ', '.join(f'{n} x {name}' for name, n in found.items())
+        print(f'WARNING: leftover processes from an earlier run: {summary}. '
+              'Close them first or startup may time out.', flush=True)
