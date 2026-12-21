@@ -67,7 +67,7 @@ def main():
     if not 1 <= count <= MAX_DRONES:
         parser.error(f'count must be from 1 to {MAX_DRONES}.')
     points = collect_spawns(count)
-    route = collect_waypoints()
+    route = collect_waypoints(points)
     swarm_path = SWARM_PATH
     run_dir = RUN_DIR
     if not SIM_VEHICLE.is_file():

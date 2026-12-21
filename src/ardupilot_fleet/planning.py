@@ -47,7 +47,26 @@ def collect_spawns(count):
     return points
 
 
-def collect_waypoints():
+def collect_waypoints(spawns=()):
+    mode = input('Waypoint entry [map/type] (default map): ').strip().lower() or 'map'
+    while mode not in ('map', 'type'):
+        mode = input('Choose map or type: ').strip().lower()
+    if mode == 'map':
+        try:
+            from .waypoint_map import pick_waypoints
+            route = pick_waypoints(spawns)
+        except RuntimeError as exc:
+            print(f'Map unavailable: {exc}. Falling back to typed entry.')
+        else:
+            if route:
+                for i, (fwd, right) in enumerate(route, 1):
+                    print(f'Waypoint {i}: {fwd:.1f} m forward, {right:.1f} m right; hover 3 s.')
+                return route
+            print('No waypoints chosen on the map; using typed entry.')
+    return _collect_typed_waypoints()
+
+
+def _collect_typed_waypoints():
     count = ask_int('Number of waypoints (1-20): ', 1, 20)
     move = {'forward': (1, 0), 'back': (-1, 0), 'right': (0, 1), 'left': (0, -1)}
     fwd = right = 0.0
