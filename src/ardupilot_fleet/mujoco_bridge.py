@@ -217,6 +217,7 @@ def serve(count, offsets=None, gui=False, base_port=9002, spacing=10, status_eve
                 for i, drone in enumerate(drones):
                     vdata.qpos[7 * i:7 * i + 3] = drone.data.qpos[0:3] + [*origin[i], 0.0]
                     vdata.qpos[7 * i + 3:7 * i + 7] = drone.data.qpos[3:7]
+                mujoco.mj_forward(vmodel, vdata)
                 view.sync()
         for fd in ready:
             drone = by_fd[fd]
