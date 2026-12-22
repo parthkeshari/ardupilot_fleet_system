@@ -102,7 +102,7 @@ engine. skysim and a small MuJoCo bridge I wrote both completed 20 and 40 drone 
 ```
 scripts/run_fleet_mission.py   # entry point
 src/ardupilot_fleet/           # the package (config, sitl, gazebo, skysim, mujoco_bridge, fleet, mission, ...)
-patches/                       # patch for skysim's spawn grid
+patches/                       # skysim spawn-grid patch + ArduPilot run_in_terminal_window fix
 build/                         # generated world/params/run logs (gitignored bits)
 docs/                          # the docs linked above
 report.md                      # detailed engineering log of the investigation
@@ -110,5 +110,7 @@ report.md                      # detailed engineering log of the investigation
 
 ## Requirements (short)
 
-- Ubuntu, Python 3.10, an ArduPilot SITL checkout + build. For Gazebo: Gazebo Harmonic and the
-  `ardupilot_gazebo` plugin built. For `--mujoco`: `pip install mujoco` in the venv. For `--skysim`: a built skysim. Details in [docs/01](docs/01-getting-started.md).
+- Ubuntu 22.04, Python 3.10, an ArduPilot SITL checkout + build with a venv, and one ArduPilot patch
+  (`patches/ardupilot-run-in-terminal-window.patch`). For Gazebo: Gazebo Harmonic and the
+  `ardupilot_gazebo` plugin built. For `--mujoco`: `pip install mujoco` in the venv. For `--skysim`: a built skysim.
+  Nothing is assumed to be installed; step-by-step setup and a troubleshooting table are in [docs/01](docs/01-getting-started.md).
