@@ -93,17 +93,39 @@ def start_vehicle_mavproxies(count, env):
         print(f'Drone {index + 1}: isolated MAVProxy output on UDP {udp_port}.')
 
 
+def _group_alive(pgid):
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
 def stop_process_group(process, name):
-    if process is None or process.poll() is not None:
+    """SIGTERM the whole process group, then SIGKILL whatever is still in it.
+
+    The group, not just the launcher, must be checked: sim_vehicle.py exits
+    promptly on SIGTERM but its arducopter children ignore it, so waiting on
+    the launcher alone used to leave them running and holding TCP port 5760+.
+    """
+    if process is None:
+        return
+    pgid = process.pid          # started with start_new_session, so pgid == pid
+    if not _group_alive(pgid):
         return
     try:
-        os.killpg(process.pid, signal.SIGTERM)
-        process.wait(timeout=5)
+        os.killpg(pgid, signal.SIGTERM)
     except ProcessLookupError:
-        pass
-    except subprocess.TimeoutExpired:
+        return
+    deadline = time.monotonic() + 5
+    while _group_alive(pgid) and time.monotonic() < deadline:
         try:
-            os.killpg(process.pid, signal.SIGKILL)
+            process.wait(timeout=0.2)    # also reaps the launcher so it is not a zombie
+        except subprocess.TimeoutExpired:
+            pass
+    if _group_alive(pgid):
+        try:
+            os.killpg(pgid, signal.SIGKILL)
         except ProcessLookupError:
             pass
     print(f'Stopped {name}.')
