@@ -77,6 +77,7 @@ Full setup and every flag is in [docs/01-getting-started.md](docs/01-getting-sta
 | [04 - The thrust-loss problem](docs/04-root-cause-and-fixes.md) | Why drones fell at 15-20, and the two fixes I shipped |
 | [05 - Going bigger](docs/05-going-bigger.md) | Ways to push past ~20 and what I tried |
 | [06 - Other physics backends](docs/06-other-physics-backends.md) | skysim and MuJoCo, which both held 20 and 40 |
+| [07 - Simulator comparison and benchmark plan](docs/07-simulator-comparison-and-benchmark-plan.md) | Draft comparison tables and the planned benchmark harness |
 
 ## The short version of the hard part
 
