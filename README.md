@@ -45,6 +45,13 @@ python scripts/run_fleet_mission.py --count 20 --skysim --skip-ins-check --wipe
 
 # with the built-in MuJoCo bridge (opens a MuJoCo window; add --headless to skip it)
 python scripts/run_fleet_mission.py --count 20 --mujoco --skip-ins-check --wipe
+
+# same vehicle on the built-in PyBullet bridge (pip install pybullet)
+python scripts/run_fleet_mission.py --count 20 --pybullet --skip-ins-check --wipe
+
+# every run also writes run_summary.json (simulator, settings, metrics; --no-summary to skip).
+# Compare runs from different simulators:
+python -m ardupilot_fleet.compare build/trajectories/<runA> build/trajectories/<runB> --plot overlay.png
 ```
 
 It then asks a few questions on the terminal, e.g.:

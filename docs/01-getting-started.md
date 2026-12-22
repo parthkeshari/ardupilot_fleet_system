@@ -295,7 +295,7 @@ ls ~/skysim_try/build/skysim                                           # skysim 
 | `--skysim` | Use the skysim physics server instead of Gazebo. See [docs/06](06-other-physics-backends.md). |
 | `--ghost` | With `--skysim`: open a display-only Gazebo window that mirrors the fleet. |
 | `--mujoco` | Use the built-in MuJoCo bridge. Opens a MuJoCo window unless `--headless`. |
-| `--no-live-plot` | Do not open the live XY / altitude / roll / pitch / yaw window. The files are still saved. |
+| `--no-live-plot` | Do not open the live XY / altitude / roll / pitch / yaw / throttle window. The files are still saved. |
 | `--step-size S` | Gazebo physics step in seconds (default 0.001). `0.004` is the usual choice for bigger fleets - see [docs/03](03-scaling-and-performance.md). |
 | `--skip-ins-check` | Skip ArduPilot's accel-consistency arming check. Useful because a lagging sim keeps resetting that check. Simulation only. |
 | `--wipe` | Wipe the SITL virtual EEPROM on launch (clean parameters). |
@@ -306,10 +306,10 @@ ls ~/skysim_try/build/skysim                                           # skysim 
 ## What a run produces
 
 - **Waypoint map** at the start (tap/click to place waypoints).
-- **Live plot** during the flight: XY path, altitude, and roll / pitch / yaw with actual
-  (solid) vs desired (dashed).
+- **Live plot** during the flight: XY path, altitude, and roll / pitch / yaw / throttle with
+  actual (solid) vs desired (dashed).
 - **`build/trajectories/<time>/`** afterwards: CSVs per drone and `trajectory_xy.png`,
-  `altitude.png`, `roll.png`, `pitch.png`, `yaw.png`. Redraw any old run with
+  `altitude.png`, `roll.png`, `pitch.png`, `yaw.png`, `throttle.png`. Redraw any old run with
   `python -m ardupilot_fleet.trajectory build/trajectories/<time>`.
 
 ## If it fails

@@ -49,3 +49,29 @@ The window is display only and costs the flight nothing I could measure.
 | 20 drones | works sometimes | works | works |
 | 40 drones | no | works | works |
 | Physics detail | high (Iris model) | medium | simple, untuned |
+
+
+## PyBullet
+
+`src/ardupilot_fleet/pybullet_bridge.py` serves the same ArduPilot JSON protocol as the
+MuJoCo bridge, with one DIRECT PyBullet client per drone (lock-step, no drone-drone
+collisions). The vehicle (mass, inertia, motor lag, drag, thrust curve) lives in
+`quad_model.py` and is shared with the MuJoCo bridge, so a difference between two runs
+comes from the physics engine rather than the model.
+
+```bash
+pip install pybullet
+python scripts/run_fleet_mission.py --count 20 --pybullet --skip-ins-check --wipe   # --headless: no window
+```
+
+## Run summary and comparing simulators
+
+Each run writes `build/trajectories/<timestamp>/run_summary.json` (skip it with
+`--no-summary`): the simulator and version, physics step, vehicle constants, flags,
+ArduPilot params, sim/wall time, then per-drone and fleet metrics (altitude overshoot,
+climb time, path length, home error, roll/pitch/yaw tracking RMSE) and every drone
+resampled at 4 Hz for overlay plots. Compare runs with
+`python -m ardupilot_fleet.compare <run_dir> <run_dir> ... [--plot overlay.png]`.
+
+Single-drone, 5 m forward mission, same seed-free setup, MuJoCo vs PyBullet: max altitude
+4.32 vs 4.33 m, roll tracking RMSE 0.58 vs 0.63 deg, path length 10.5 vs 10.6 m.

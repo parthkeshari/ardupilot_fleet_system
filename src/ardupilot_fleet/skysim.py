@@ -75,3 +75,27 @@ def launch_mujoco(count, points=None, gui=False):
     if MUJOCO_PROCESS.poll() is not None:
         raise RuntimeError('MuJoCo bridge exited while starting.')
     return MUJOCO_PROCESS
+
+
+PYBULLET_PROCESS = None
+PYBULLET_PARAMS = MUJOCO_PARAMS     # same vehicle and rates, so runs are comparable
+
+
+def launch_pybullet(count, points=None, gui=False):
+    """Start the PyBullet bridge (src/ardupilot_fleet/pybullet_bridge.py)."""
+    import sys
+    global PYBULLET_PROCESS
+    print(f'Starting PyBullet bridge for {count} vehicle(s).')
+    cmd = [sys.executable, '-m', 'ardupilot_fleet.pybullet_bridge', '--count', str(count)]
+    if gui:
+        cmd.append('--gui')
+        if points:
+            cmd += ['--offsets', str(write_spawn_offsets(points, BUILD_DIR / 'pybullet_offsets.txt'))]
+    PYBULLET_PROCESS = subprocess.Popen(
+        cmd,
+        cwd=PROJECT_ROOT, start_new_session=True,
+        env={**os.environ, 'PYTHONPATH': str(PROJECT_ROOT / 'src')})
+    time.sleep(3 if gui else 1)
+    if PYBULLET_PROCESS.poll() is not None:
+        raise RuntimeError('PyBullet bridge exited while starting.')
+    return PYBULLET_PROCESS

@@ -1,7 +1,7 @@
 """Live plot window that follows a running mission.
 
-Shows five plots: XY path, altitude (Z), and roll / pitch / yaw with the actual
-(solid) and desired (dashed) values against time.
+Shows six plots: XY path, altitude (Z), and roll / pitch / yaw / throttle with the
+actual (solid) and desired (dashed) values against time.
 
 The mission process streams samples into <run_dir>/live.log (see
 TrajectoryRecorder.start_live); this separate process tails that file, so the
@@ -26,14 +26,15 @@ class LivePlot:
         self.offset = 0
         self.finished = False
         self.data = FleetData()
-        self.fig = plt.figure(figsize=(16, 8))
-        grid = self.fig.add_gridspec(2, 3)
+        self.fig = plt.figure(figsize=(16, 10))
+        grid = self.fig.add_gridspec(3, 3, height_ratios=[1.3, 1, 1])
         self.axes = {
             'xy': self.fig.add_subplot(grid[0, 0:2]),
             'z': self.fig.add_subplot(grid[0, 2]),
             'roll': self.fig.add_subplot(grid[1, 0]),
             'pitch': self.fig.add_subplot(grid[1, 1]),
             'yaw': self.fig.add_subplot(grid[1, 2]),
+            'throttle': self.fig.add_subplot(grid[2, :]),
         }
 
     def colours(self, sid):
@@ -63,6 +64,10 @@ class LivePlot:
                     self.data.add_attitude(int(parts[1]), *map(float, parts[2:]))
                 elif parts[0] == 'd' and len(parts) == 6:
                     self.data.add_target(int(parts[1]), *map(float, parts[2:]))
+                elif parts[0] == 'v' and len(parts) == 4:
+                    self.data.add_throttle(int(parts[1]), *map(float, parts[2:]))
+                elif parts[0] == 'u' and len(parts) == 4:
+                    self.data.add_throttle_target(int(parts[1]), *map(float, parts[2:]))
             except ValueError:
                 continue    # skip a damaged line
 

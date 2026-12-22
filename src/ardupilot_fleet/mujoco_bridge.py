@@ -23,17 +23,9 @@ import time
 import mujoco
 import numpy as np
 
-G = 9.80665
-MASS = 1.5
-ARM = 0.18                 # motor offset along x and y, metres
-T_MAX = 18.2               # newton per motor at full command
-THRUST_EXPO = 0.65         # ArduPilot MOT_THST_EXPO default
-YAW_K = 0.016              # reaction torque per newton of thrust
-MOTOR_TAU = 0.03           # first-order motor lag, seconds
-LIN_DRAG = 0.25            # N per (m/s)
-ANG_DRAG = 0.01            # N m per (rad/s)
-
-MAGIC16, MAGIC32 = 18458, 29569
+from .quad_model import (
+    ANG_DRAG, FLIP, G, LIN_DRAG, MASS, MAGIC16, MAGIC32, MOTOR_POS, MOTOR_SPIN,
+    MOTOR_TAU, YAW_K, thrust_from_pwm)
 
 MODEL_XML = f"""
 <mujoco model="quad">
@@ -54,19 +46,6 @@ MODEL_XML = f"""
   </worldbody>
 </mujoco>
 """
-
-# ArduCopter QUAD X order: 1 front-right CCW, 2 rear-left CCW,
-# 3 front-left CW, 4 rear-right CW. Positions are body FLU (x fwd, y left).
-MOTOR_POS = np.array([[ARM, -ARM], [-ARM, ARM], [ARM, ARM], [-ARM, -ARM]])
-MOTOR_SPIN = np.array([-1.0, -1.0, 1.0, 1.0])   # body yaw torque sign (z up)
-
-# NED/FRD <-> NWU/FLU is the same flip on y and z for vectors.
-FLIP = np.array([1.0, -1.0, -1.0])
-
-
-def thrust_from_pwm(pwm):
-    u = np.clip((np.asarray(pwm, dtype=float) - 1000.0) / 1000.0, 0.0, 1.0)
-    return T_MAX * ((1.0 - THRUST_EXPO) * u + THRUST_EXPO * u * u)
 
 
 class Drone:

@@ -1,6 +1,7 @@
 """Command-line entry point."""
 
 import argparse
+import time
 
 from .config import MAX_DRONES, RUN_DIR, SIM_VEHICLE, SWARM_PATH, ARDUPILOT_ROOT
 from .fleet import connect_fleet
@@ -9,10 +10,14 @@ from .mission import mission
 from .planning import collect_spawns, collect_waypoints, write_swarm_file
 from .prompts import ask_int
 from .ghost import launch_ghost, stop_ghost
-from .skysim import MUJOCO_PARAMS, SKYSIM_PARAMS, launch_mujoco, launch_skysim
+from .run_summary import simulator_info
+from .skysim import (
+    MUJOCO_PARAMS, PYBULLET_PARAMS, SKYSIM_PARAMS, launch_mujoco, launch_pybullet, launch_skysim)
 from .live_plot import launch as launch_live_plot
 from .trajectory import TrajectoryRecorder
 from .sitl import check_leftover_processes, check_sitl_ports, launch_sitl, stop_fleet_processes
+
+MISSION_ALTITUDE = 4.0
 
 
 def main():
@@ -28,6 +33,14 @@ def main():
     parser.add_argument(
         '--mujoco', action='store_true',
         help='use the built-in MuJoCo physics bridge (opens a MuJoCo window unless --headless)')
+    parser.add_argument(
+        '--pybullet', action='store_true',
+        help='use the built-in PyBullet physics bridge (same vehicle as --mujoco; '
+             'opens a PyBullet window unless --headless)')
+    parser.add_argument(
+        '--no-summary', action='store_true',
+        help='do not write run_summary.json (simulator, settings and comparison '
+             'metrics) into the run folder')
     parser.add_argument(
         '--ghost', action='store_true',
         help='with --skysim: open a display-only 3D Gazebo window that mirrors the fleet')
@@ -63,8 +76,8 @@ def main():
     args = parser.parse_args()
     if args.skysim and args.gazebo:
         parser.error('--skysim and --gazebo are mutually exclusive.')
-    if args.mujoco and (args.gazebo or args.skysim):
-        parser.error('--mujoco excludes --gazebo and --skysim.')
+    if sum((args.gazebo, args.skysim, args.mujoco, args.pybullet)) > 1:
+        parser.error('--gazebo, --skysim, --mujoco and --pybullet are mutually exclusive.')
     if args.ghost and not args.skysim:
         parser.error('--ghost needs --skysim.')
     count = args.count or ask_int(
@@ -94,6 +107,8 @@ def main():
         launch_gazebo(gazebo_world, args.headless)
     if args.mujoco:
         launch_mujoco(count, points, gui=not args.headless)
+    if args.pybullet:
+        launch_pybullet(count, points, gui=not args.headless)
     if args.skysim:
         launch_skysim(count, points)
         if args.ghost:
@@ -104,11 +119,11 @@ def main():
         # a larger physics step lowers the frame rate it receives.
         loop_rate = max(r for r in (50, 100, 200, 250, 300, 400)
                         if r <= round(1 / args.step_size))
-    extra_params = dict(SKYSIM_PARAMS) if args.skysim else dict(MUJOCO_PARAMS) if args.mujoco else {}
+    extra_params = dict(SKYSIM_PARAMS) if args.skysim else dict(MUJOCO_PARAMS) if args.mujoco else dict(PYBULLET_PARAMS) if args.pybullet else {}
     if loop_rate:
         extra_params['SCHED_LOOP_RATE'] = loop_rate
         print(f'Setting SCHED_LOOP_RATE={loop_rate} Hz to match the physics step.')
-    if args.gazebo or args.skysim or args.mujoco:
+    if args.gazebo or args.skysim or args.mujoco or args.pybullet:
         # Simulated motors never actually fail, so the thrust-loss check only
         # ever fires as a false positive under heavy fleet load -- and when it
         # does it engages thrust-boost, which degrades a healthy quad and can
@@ -117,9 +132,15 @@ def main():
         extra_params['FLIGHT_OPTIONS'] = 1
         print('Disabling the thrust-loss check (FLIGHT_OPTIONS=1) for Gazebo.')
     extra_params = extra_params or None
+    simulator = next((n for n in ('gazebo', 'skysim', 'mujoco', 'pybullet') if getattr(args, n)), 'sitl-only')
+    # Physics step: json bridges follow SIM_RATE_HZ; Gazebo uses --step-size (default 0.001).
+    sim_rate = (extra_params or {}).get('SIM_RATE_HZ')
+    physics_step = (args.step_size or 0.001) if args.gazebo else (1 / sim_rate if sim_rate else None)
     recorder = None
+    status = 'failed'
+    started = time.monotonic()
     try:
-        launch_sitl(count, swarm_path, run_dir, args.wipe, gazebo=args.gazebo, json_model=args.skysim or args.mujoco,
+        launch_sitl(count, swarm_path, run_dir, args.wipe, gazebo=args.gazebo, json_model=args.skysim or args.mujoco or args.pybullet,
                     speedup=args.speedup, extra_params=extra_params)
         fleet = connect_fleet(count)
         recorder = TrajectoryRecorder(fleet)
@@ -128,8 +149,10 @@ def main():
                 launch_live_plot(recorder.start_live())
             except Exception as error:   # the live view is optional
                 print(f'Live plot unavailable: {error}')
-        mission(fleet, points, route, 4.0, args.skip_ins_check)
+        started = time.monotonic()      # wall time of the flight itself, not SITL startup
+        mission(fleet, points, route, MISSION_ALTITUDE, args.skip_ins_check)
         print('Mission complete; all vehicles landed and disarmed.')
+        status = 'ok'
     finally:
         # Always stop SITL/MAVProxy, even on failure or Ctrl-C, so stale
         # listeners do not block the next run.
@@ -137,7 +160,12 @@ def main():
         stop_ghost()
         if recorder is not None:
             try:
-                recorder.save()
+                recorder.save(summary_meta=None if args.no_summary else {
+                    'simulator': simulator_info(simulator, physics_step),
+                    'count': count, 'route': route, 'points': points,
+                    'target_alt': MISSION_ALTITUDE, 'args': vars(args),
+                    'params': extra_params, 'status': status,
+                    'wall_s': time.monotonic() - started})
             except Exception as error:   # never hide the mission's own error
                 print(f'Could not save trajectory data: {error}')
     if args.gazebo:

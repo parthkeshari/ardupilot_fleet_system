@@ -113,6 +113,7 @@ def stop_fleet_processes():
     from . import skysim
     stop_process_group(skysim.SKYSIM_PROCESS, 'skysim')
     stop_process_group(skysim.MUJOCO_PROCESS, 'mujoco bridge')
+    stop_process_group(skysim.PYBULLET_PROCESS, 'pybullet bridge')
     for index, process in enumerate(MAVPROXY_PROCESSES, 1):
         stop_process_group(process, f'MAVProxy {index}')
     stop_process_group(SITL_PROCESS, 'ArduPilot SITL fleet')

@@ -8,6 +8,7 @@ so both always show the same five plots:
   3. Roll     actual (solid) vs desired (dashed) vs time
   4. Pitch    actual (solid) vs desired (dashed) vs time
   5. Yaw      actual (solid) vs desired (dashed) vs time
+  6. Throttle actual (solid) vs desired (dashed) vs time, in percent
 """
 
 import csv
@@ -33,6 +34,8 @@ class FleetData:
         self.pos = {}   # sid -> [(t, lat, lon, alt)]
         self.att = {}   # sid -> [(t, roll, pitch, yaw)]  measured
         self.tgt = {}   # sid -> [(t, roll, pitch, yaw)]  desired (attitude controller target)
+        self.thr = {}       # sid -> [(t, percent)]  measured throttle (VFR_HUD)
+        self.thr_tgt = {}   # sid -> [(t, percent)]  desired throttle (ATTITUDE_TARGET thrust)
         self._origin = None
 
     def add_position(self, sid, t, lat, lon, alt):
@@ -44,12 +47,18 @@ class FleetData:
     def add_target(self, sid, t, roll, pitch, yaw):
         self.tgt.setdefault(sid, []).append((t, roll, pitch, yaw))
 
+    def add_throttle(self, sid, t, percent):
+        self.thr.setdefault(sid, []).append((t, percent))
+
+    def add_throttle_target(self, sid, t, percent):
+        self.thr_tgt.setdefault(sid, []).append((t, percent))
+
     def empty(self):
         return not any(self.pos.values())
 
     def local(self):
         """Return a Run: metres from a common origin and seconds from the first sample."""
-        starts = [rows[0][0] for group in (self.pos, self.att, self.tgt)
+        starts = [rows[0][0] for group in (self.pos, self.att, self.tgt, self.thr, self.thr_tgt)
                   for rows in group.values() if rows]
         t0 = min(starts) if starts else 0.0
         if self._origin is None:
@@ -71,14 +80,19 @@ class FleetData:
             for sid, rows in source.items():
                 target[sid] = tuple([r[i] - (t0 if i == 0 else 0) for r in rows]
                                     for i in range(4))
+        for source, target in ((self.thr, run.thr), (self.thr_tgt, run.thr_tgt)):
+            for sid, rows in source.items():
+                target[sid] = ([r[0] - t0 for r in rows], [r[1] for r in rows])
         return run
 
 
 class Run:
-    """tracks[sid] = (t, east, north, alt, lat, lon); att/tgt[sid] = (t, roll, pitch, yaw)."""
+    """tracks[sid] = (t, east, north, alt, lat, lon); att/tgt[sid] = (t, roll, pitch, yaw);
+    thr/thr_tgt[sid] = (t, percent)."""
 
     def __init__(self):
         self.tracks, self.att, self.tgt = {}, {}, {}
+        self.thr, self.thr_tgt = {}, {}
 
 
 # --------------------------------------------------------------------------- CSV
@@ -100,6 +114,13 @@ def write_run(run, out_dir):
                 w.writerow(['t_s', 'roll_deg', 'pitch_deg', 'yaw_deg'])
                 for row in zip(*columns):
                     w.writerow([f'{row[0]:.3f}'] + [f'{v:.2f}' for v in row[1:]])
+    for suffix, source in (('throttle', run.thr), ('throttle_target', run.thr_tgt)):
+        for sid, columns in source.items():
+            with open(out_dir / f'drone_{sid}_{suffix}.csv', 'w', newline='') as f:
+                w = csv.writer(f)
+                w.writerow(['t_s', 'throttle_pct'])
+                for row in zip(*columns):
+                    w.writerow([f'{row[0]:.3f}', f'{row[1]:.2f}'])
 
 
 def read_run(run_dir):
@@ -120,6 +141,10 @@ def read_run(run_dir):
         for path in sorted(run_dir.glob(f'drone_*_{suffix}.csv')):
             sid = int(path.name.split('_')[1])
             target[sid] = read(path, ('t_s', 'roll_deg', 'pitch_deg', 'yaw_deg'))
+    for suffix, target in (('throttle', run.thr), ('throttle_target', run.thr_tgt)):
+        for path in sorted(run_dir.glob(f'drone_*_{suffix}.csv')):
+            sid = int(path.name.split('_')[1])
+            target[sid] = read(path, ('t_s', 'throttle_pct'))
     return run
 
 
@@ -203,12 +228,36 @@ def draw_angle(ax, run, colours, name):
     ax.legend(handles=handles, loc='best', fontsize='small')
 
 
+def draw_throttle(ax, run, colours):
+    """Actual (solid) vs desired (dashed) throttle in percent."""
+    from matplotlib.lines import Line2D
+    ax.clear()
+    ids = sorted(set(run.thr) | set(run.thr_tgt))
+    for sid in ids:
+        for source, style, width in ((run.thr_tgt, '--', 1.0), (run.thr, '-', 1.4)):
+            if sid in source:
+                ax.plot(source[sid][0], source[sid][1], style, color=colours(sid),
+                        linewidth=width)
+    ax.set_xlabel('Time (s)')
+    ax.set_ylabel('Throttle (%)')
+    ax.set_title('Throttle: actual (solid) vs desired (dashed)')
+    ax.set_ylim(0, 100)
+    ax.grid(True, alpha=0.3)
+    handles = [Line2D([], [], color='k', linestyle='-', label='actual (VFR_HUD)'),
+               Line2D([], [], color='k', linestyle='--', label='desired (attitude target)')]
+    if 0 < len(ids) <= 10:
+        handles = [Line2D([], [], color=colours(sid), label=f'Drone {sid}')
+                   for sid in ids] + handles
+    ax.legend(handles=handles, loc='best', fontsize='small')
+
+
 def draw_all(axes, run, colours):
-    """axes = dict with keys xy, z, roll, pitch, yaw."""
+    """axes = dict with keys xy, z, roll, pitch, yaw, throttle."""
     draw_xy(axes['xy'], run, colours)
     draw_altitude(axes['z'], run, colours)
     for name in ANGLES:
         draw_angle(axes[name], run, colours, name)
+    draw_throttle(axes['throttle'], run, colours)
 
 
 def save_run_plots(run, out_dir):
@@ -226,6 +275,7 @@ def save_run_plots(run, out_dir):
             ('altitude.png', lambda ax: draw_altitude(ax, run, colours), (9, 4.5))]
     for name in ANGLES:
         jobs.append((f'{name}.png', lambda ax, n=name: draw_angle(ax, run, colours, n), (9, 4.5)))
+    jobs.append(('throttle.png', lambda ax: draw_throttle(ax, run, colours), (9, 4.5)))
     made = []
     for filename, draw, size in jobs:
         fig, ax = plt.subplots(figsize=size)
