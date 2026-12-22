@@ -10,6 +10,8 @@ from .planning import collect_spawns, collect_waypoints, write_swarm_file
 from .prompts import ask_int
 from .ghost import launch_ghost, stop_ghost
 from .skysim import MUJOCO_PARAMS, SKYSIM_PARAMS, launch_mujoco, launch_skysim
+from .live_plot import launch as launch_live_plot
+from .trajectory import TrajectoryRecorder
 from .sitl import check_leftover_processes, check_sitl_ports, launch_sitl, stop_fleet_processes
 
 
@@ -55,6 +57,9 @@ def main():
         '--loop-rate', type=int, default=None, choices=(50, 100, 200, 250, 300, 400),
         help='ArduCopter SCHED_LOOP_RATE; chosen automatically from --step-size '
              'so the main loop is not slower than the physics frame rate')
+    parser.add_argument(
+        '--no-live-plot', action='store_true',
+        help='do not open the live 3D trajectory / heading window during the mission')
     args = parser.parse_args()
     if args.skysim and args.gazebo:
         parser.error('--skysim and --gazebo are mutually exclusive.')
@@ -112,10 +117,17 @@ def main():
         extra_params['FLIGHT_OPTIONS'] = 1
         print('Disabling the thrust-loss check (FLIGHT_OPTIONS=1) for Gazebo.')
     extra_params = extra_params or None
+    recorder = None
     try:
         launch_sitl(count, swarm_path, run_dir, args.wipe, gazebo=args.gazebo, json_model=args.skysim or args.mujoco,
                     speedup=args.speedup, extra_params=extra_params)
         fleet = connect_fleet(count)
+        recorder = TrajectoryRecorder(fleet)
+        if not args.no_live_plot:
+            try:
+                launch_live_plot(recorder.start_live())
+            except Exception as error:   # the live view is optional
+                print(f'Live plot unavailable: {error}')
         mission(fleet, points, route, 4.0, args.skip_ins_check)
         print('Mission complete; all vehicles landed and disarmed.')
     finally:
@@ -123,5 +135,10 @@ def main():
         # listeners do not block the next run.
         stop_fleet_processes()
         stop_ghost()
+        if recorder is not None:
+            try:
+                recorder.save()
+            except Exception as error:   # never hide the mission's own error
+                print(f'Could not save trajectory data: {error}')
     if args.gazebo:
         print('Gazebo is still open; close it when you are done reviewing the flight.')

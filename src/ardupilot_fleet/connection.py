@@ -15,6 +15,7 @@ class VehicleConnection:
         self.mav = link.mav
         self.last = {}      # latest message of each type
         self.events = []    # STATUSTEXT / COMMAND_ACK / PARAM_VALUE since last take_events()
+        self.listener = None  # optional callback(system_id, message) for every message
 
     def poll(self):
         """Drain every pending message without blocking; keep the newest of each type."""
@@ -27,6 +28,8 @@ class VehicleConnection:
             if kind == 'BAD_DATA' or message.get_srcSystem() != self.target_system:
                 continue
             self.last[kind] = message
+            if self.listener is not None:
+                self.listener(self.target_system, message)
             if kind in ('STATUSTEXT', 'COMMAND_ACK', 'PARAM_VALUE'):
                 self.events.append(message)
             count += 1
