@@ -11,20 +11,6 @@ single drone: how many drones each simulator can run in real time, how it talks 
 autopilot, and what swarm-specific effects it can model. Back the swarm columns with
 numbers measured by this project instead of copied from papers.
 
-## How to read Tables A and B
-
-- **Yes / No** means the source stated it.
-- **Partial** means a related or limited feature exists. The notes below explain it.
-- **Not found** means the pages checked did not say either way. It does **not** mean "No".
-  Most simulators have many features that their landing pages do not list.
-- **Not applicable** means the question does not apply to that simulator.
-- Each cell comes from one of: `[web]` the project's own page or documentation, fetched
-  on 2026-12-22; `[src]` ArduPilot or skysim source or README on the development PC;
-  `[ours]` this project's own runs. Sources and caveats per simulator are listed after
-  Table B.
-- The AirSim, Flightmare, Gazebo and Webots rows of Table A are copied unchanged from the
-  original comparison.
-
 ## Table A: sensors and ecosystem
 
 | Simulator | Realistic rendering | GPS | Barometer | Sonar | Radar | PX4 | ArduPilot | HITL | RGBD + LiDAR | ROS | VR |
