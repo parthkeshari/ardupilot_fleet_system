@@ -32,22 +32,22 @@ falling-drones problem, read
 
 ```bash
 # plain SITL, no 3D world (fast, good for a sanity check)
-python scripts/run_fleet_mission.py --count 5
+python scripts/run_fleet_mission.py
 
 # with Gazebo Harmonic (what you actually watch)
-python scripts/run_fleet_mission.py --count 10 --gazebo --step-size 0.004 --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --gazebo --step-size 0.004 --skip-ins-check --wipe
 
 # with skysim instead of Gazebo (holds 20 and 40 drones, see docs/06).
 # It prints a live viewer URL (http://127.0.0.1:8700/): top-down map plus per-drone altitude and status.
 # Add --ghost for a display-only 3D Gazebo window that mirrors the fleet (see report.md E.4).
 # The viewer lives only while the controller runs; standalone: python -m ardupilot_fleet.viewer
-python scripts/run_fleet_mission.py --count 20 --skysim --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --skysim --skip-ins-check --wipe
 
 # with the built-in MuJoCo bridge (opens a MuJoCo window; add --headless to skip it)
-python scripts/run_fleet_mission.py --count 20 --mujoco --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --mujoco --skip-ins-check --wipe
 
 # same vehicle on the built-in PyBullet bridge (pip install pybullet)
-python scripts/run_fleet_mission.py --count 20 --pybullet --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --pybullet --skip-ins-check --wipe
 
 # every run also writes run_summary.json (simulator, settings, metrics; --no-summary to skip).
 # Compare runs from different simulators:

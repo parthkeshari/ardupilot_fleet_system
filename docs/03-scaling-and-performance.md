@@ -136,7 +136,7 @@ Run one size at a time, **closing Gazebo in between**:
 
 ```bash
 printf 'auto\n1\nforward\n5\n' | python scripts/run_fleet_mission.py \
-  --count 20 --gazebo --headless --step-size 0.004 --skip-ins-check --wipe
+  --gazebo --headless --step-size 0.004 --skip-ins-check --wipe
 # after it finishes, before the next run:
 for p in $(pgrep -f 'gz sim -v4'); do kill -9 $p; done
 ```

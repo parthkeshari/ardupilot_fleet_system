@@ -3,6 +3,7 @@
 import math
 import random
 
+from . import patterns
 from .prompts import ask_float, ask_int
 
 
@@ -45,6 +46,37 @@ def collect_spawns(count):
                 print('That spawn is within 2 m of another drone; try again.')
         points.append((n, e, alt, heading))
     return points
+
+
+PATTERN_CHOICES = ('waypoint', 'circle', 'sine', 'figure8')
+
+
+def collect_pattern(choice=None):
+    """Ask for the flight path; return a Pattern, or None for typed/map waypoints."""
+    if choice is None:
+        choice = input('Flight path [waypoint/circle/sine/figure8] (default waypoint): ').strip().lower() or 'waypoint'
+    while choice not in PATTERN_CHOICES:
+        choice = input('Choose waypoint, circle, sine or figure8: ').strip().lower()
+    if choice == 'waypoint':
+        return None
+    speed = ask_float(f'Path speed in m/s (0.5-5, default suggestion {patterns.DEFAULT_SPEED:g}): ', 0.5, 5)
+    if choice == 'circle':
+        radius = ask_float('Circle radius in metres (2-14): ', 2, 14)
+        laps = ask_int('Number of laps (1-5): ', 1, 5)
+        return patterns.circle(radius, laps, speed)
+    if choice == 'figure8':
+        half = ask_float('Figure-8 half-width in metres (2-14): ', 2, 14)
+        laps = ask_int('Number of laps (1-5): ', 1, 5)
+        return patterns.figure8(half, laps, speed)
+    amp = ask_float('Sine amplitude in metres (1-10): ', 1, 10)
+    wavelength = ask_float('Sine wavelength in metres (4-30): ', max(4, 2 * amp), 30)
+    cycles = ask_int('Number of cycles (1-5): ', 1, 5)
+    while wavelength * cycles > 30:
+        print(f'Path would be {wavelength * cycles:g} m long; the limit is 30 m from home.')
+        cycles = ask_int('Number of cycles (1-5): ', 1, 5)
+        if wavelength * cycles > 30:
+            wavelength = ask_float('Sine wavelength in metres (4-30): ', max(4, 2 * amp), 30)
+    return patterns.sine(amp, wavelength, cycles, speed)
 
 
 def collect_waypoints(spawns=()):

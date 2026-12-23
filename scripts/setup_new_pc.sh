@@ -138,4 +138,4 @@ want mujoco && mujoco
 want skysim && skysim
 want gazebo && gazebo
 echo
-echo "Done. Open a NEW terminal, then:  fleet && python scripts/run_fleet_mission.py --count 3"
+echo "Done. Open a NEW terminal, then:  fleet && python scripts/run_fleet_mission.py"

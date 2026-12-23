@@ -155,7 +155,7 @@ This checks SITL, MAVProxy and the scripts without any physics backend:
 
 ```bash
 fleet
-python scripts/run_fleet_mission.py --count 3
+python scripts/run_fleet_mission.py
 ```
 
 You will be asked:
@@ -178,7 +178,7 @@ Do this check before installing anything else. If it fails, fix it here.
 ```bash
 fleet
 pip install "mujoco==3.11.0"
-python scripts/run_fleet_mission.py --count 3 --mujoco --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --mujoco --skip-ins-check --wipe
 ```
 
 3.11.0 is the version this was developed with. Add `--headless` to skip the MuJoCo
@@ -211,7 +211,7 @@ ls build/skysim        # must exist
 - Run it:
   ```bash
   fleet
-  python scripts/run_fleet_mission.py --count 3 --skysim --skip-ins-check --wipe
+  python scripts/run_fleet_mission.py --skysim --skip-ins-check --wipe
   ```
   It prints a `Live viewer: http://...` URL. Open it in a browser. Add `--ghost` for a
   display-only Gazebo window (needs Step 8).
@@ -267,7 +267,7 @@ Why these specifics:
 
 ```bash
 fleet
-python scripts/run_fleet_mission.py --count 3 --gazebo --step-size 0.004 --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --gazebo --step-size 0.004 --skip-ins-check --wipe
 ```
 
 The script sets `GZ_SIM_SYSTEM_PLUGIN_PATH` and the model paths for you. If it says
@@ -288,7 +288,6 @@ ls ~/skysim_try/build/skysim                                           # skysim 
 
 | Flag | What it does |
 |------|--------------|
-| `--count N` | Fleet size. Prompts if you leave it off. |
 | `--gazebo` | Show the fleet in Gazebo Harmonic (otherwise ArduPilot's built-in physics). |
 | `--headless` | Run Gazebo (or the MuJoCo bridge) with no GUI window. Much lighter; good for big fleets or servers. |
 | `--light` | Gazebo only: four small foot spheres instead of the detailed collision meshes. About doubles the real-time factor at 20 drones. |

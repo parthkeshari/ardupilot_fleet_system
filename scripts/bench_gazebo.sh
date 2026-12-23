@@ -26,8 +26,8 @@ except Exception: print('n/a')
 PY
 }
 pkill -9 -x arducopter 2>/dev/null
-printf 'auto\n1\nforward\n5\n' | FLEET_ABLATE=$ablate PYTHONUNBUFFERED=1 timeout 330 \
-  ~/ardupilot_sitl/venv/bin/python "$here/scripts/run_fleet_mission.py" --count "$count" \
+printf '%s\nauto\nwaypoint\ntype\n1\nforward\n5\n' "$count" | FLEET_ABLATE=$ablate PYTHONUNBUFFERED=1 timeout 330 \
+  ~/ardupilot_sitl/venv/bin/python "$here/scripts/run_fleet_mission.py" \
   --gazebo --headless --step-size 0.004 --skip-ins-check --wipe > "$log" 2>&1 &
 runpid=$!
 SECONDS=0; until grep -a -q "Drone $count GPS home" "$log" || ! kill -0 $runpid 2>/dev/null || [ $SECONDS -gt 300 ]; do sleep 2; done

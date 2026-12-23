@@ -7,7 +7,7 @@ from .config import MAX_DRONES, RUN_DIR, SIM_VEHICLE, SWARM_PATH, ARDUPILOT_ROOT
 from .fleet import connect_fleet
 from .gazebo import create_gazebo_world, launch_gazebo
 from .mission import mission
-from .planning import collect_spawns, collect_waypoints, write_swarm_file
+from .planning import collect_pattern, collect_spawns, collect_waypoints, write_swarm_file
 from .prompts import ask_int
 from .ghost import launch_ghost, stop_ghost
 from .run_summary import simulator_info
@@ -22,7 +22,6 @@ MISSION_ALTITUDE = 4.0
 
 def main():
     parser = argparse.ArgumentParser(description='Interactive multi-vehicle ArduCopter SITL mission using MAVLink.')
-    parser.add_argument('--count', type=int, help='fleet size; prompts if omitted')
     parser.add_argument('--wipe', action='store_true', help='wipe SITL virtual EEPROM on launch')
     parser.add_argument(
         '--gazebo', action='store_true',
@@ -80,12 +79,10 @@ def main():
         parser.error('--gazebo, --skysim, --mujoco and --pybullet are mutually exclusive.')
     if args.ghost and not args.skysim:
         parser.error('--ghost needs --skysim.')
-    count = args.count or ask_int(
-        f'Number of drones (1-{MAX_DRONES}): ', 1, MAX_DRONES)
-    if not 1 <= count <= MAX_DRONES:
-        parser.error(f'count must be from 1 to {MAX_DRONES}.')
+    count = ask_int(f'Number of drones (1-{MAX_DRONES}): ', 1, MAX_DRONES)
     points = collect_spawns(count)
-    route = collect_waypoints(points)
+    pattern = collect_pattern()
+    route = collect_waypoints(points) if pattern is None else []
     swarm_path = SWARM_PATH
     run_dir = RUN_DIR
     if not SIM_VEHICLE.is_file():
@@ -150,7 +147,7 @@ def main():
             except Exception as error:   # the live view is optional
                 print(f'Live plot unavailable: {error}')
         started = time.monotonic()      # wall time of the flight itself, not SITL startup
-        mission(fleet, points, route, MISSION_ALTITUDE, args.skip_ins_check)
+        mission(fleet, points, route, MISSION_ALTITUDE, args.skip_ins_check, pattern)
         print('Mission complete; all vehicles landed and disarmed.')
         status = 'ok'
     finally:
@@ -162,7 +159,7 @@ def main():
             try:
                 recorder.save(summary_meta=None if args.no_summary else {
                     'simulator': simulator_info(simulator, physics_step),
-                    'count': count, 'route': route, 'points': points,
+                    'count': count, 'route': route, 'pattern': pattern.describe if pattern else 'waypoint', 'points': points,
                     'target_alt': MISSION_ALTITUDE, 'args': vars(args),
                     'params': extra_params, 'status': status,
                     'wall_s': time.monotonic() - started})

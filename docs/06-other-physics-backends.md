@@ -27,7 +27,7 @@ of motor lag and drag. I did not tune it or compare it with Gazebo, so treat the
 results as a scaling test, not a fidelity claim.
 
 ```bash
-python scripts/run_fleet_mission.py --count 20 --mujoco --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --mujoco --skip-ins-check --wipe
 # add --headless to skip the MuJoCo window
 ```
 
@@ -61,7 +61,7 @@ comes from the physics engine rather than the model.
 
 ```bash
 pip install pybullet
-python scripts/run_fleet_mission.py --count 20 --pybullet --skip-ins-check --wipe   # --headless: no window
+python scripts/run_fleet_mission.py --pybullet --skip-ins-check --wipe   # --headless: no window
 ```
 
 ## Run summary and comparing simulators

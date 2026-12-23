@@ -30,7 +30,7 @@ flying in one world.
 
 ### How to run (20-drone Gazebo)
 ```
-python scripts/run_fleet_mission.py --count 20 --gazebo --step-size 0.004 --skip-ins-check --wipe
+python scripts/run_fleet_mission.py --gazebo --step-size 0.004 --skip-ins-check --wipe
 # add --headless to drop the GUI. Prompts: auto / 1 / forward / 5
 ```
 
@@ -208,7 +208,7 @@ the **multi-threaded plugin** (§8.1), not a different connection scheme.
 ```bash
 # run (headless), capture console:
 printf 'auto\n1\nforward\n5\n' | ~/ardupilot_sitl/venv/bin/python \
-  scripts/run_fleet_mission.py --count 20 --gazebo --headless --step-size 0.004 --skip-ins-check --wipe
+  scripts/run_fleet_mission.py --gazebo --headless --step-size 0.004 --skip-ins-check --wipe
 
 # score fresh logs: counts THRUST_LOSS (ERR subsys 25) and CRASH (ERR subsys 12)
 #   args: <unix-epoch-cutoff> <drone-count>   (see build/run_data/<i>/logs/*.BIN)
@@ -529,7 +529,7 @@ change broke startup. Conclusion: the detailed collision meshes were the main co
 `--light` (box collision + no joint-state publisher) is the result.
 
 ### F.2 Full mission with --light: NOT yet working
-`--gazebo --headless --light --count 20`: all 20 took off and reached 4.0 m, then in the
+`--gazebo --headless --light`: all 20 took off and reached 4.0 m, then in the
 forward leg 2 drones flipped (crash check, AngErr 151 and 154) and 7 did not reach the
 waypoint, so the mission timed out. The old stock run also failed at the waypoint stage,
 so --light fixed the speed number but not the flight outcome. Zero lock-step "resending

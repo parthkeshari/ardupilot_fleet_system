@@ -6,11 +6,11 @@ import time
 from pymavlink import mavutil
 
 from .control import (
-    arm_fleet, mode, move_fleet, poll_all, set_param_fleet, wait_altitude,
+    arm_fleet, follow_pattern, mode, move_fleet, poll_all, set_param_fleet, wait_altitude,
     wait_ekf_ready, wait_gps_ready)
 
 
-def mission(fleet, points, route, altitude, skip_ins_check=False):
+def mission(fleet, points, route, altitude, skip_ins_check=False, pattern=None):
     wait_gps_ready(fleet)
     wait_ekf_ready(fleet)
     # Verify SITL assigned distinct GPS homes before arming. Gazebo model poses
@@ -58,6 +58,11 @@ def mission(fleet, points, route, altitude, skip_ins_check=False):
         print('Waypoint reached; hovering 3 s.')
         time.sleep(3)
 
+    if pattern is not None:
+        print(f'Flying {pattern.describe} (~{pattern.length:.0f} m).')
+        worst = follow_pattern(fleet, homes, [p[3] for p in points], pattern, altitude)
+        print(f'Pattern finished; worst tracking error {worst:.1f} m.')
+        route = route or [(0, 0)]
     if route:
         print('Returning to home positions.')
         move_fleet(fleet, homes, [p[3] for p in points], (0, 0), altitude)

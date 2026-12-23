@@ -5,6 +5,8 @@ import time
 
 from pymavlink import mavutil
 
+from . import patterns
+
 
 ALTITUDE_TOLERANCE = 1.0  # metres; hover altitude wobbles more in Gazebo
 
@@ -135,6 +137,61 @@ def arm_fleet(fleet, timeout=None):
         for index in armed:
             fleet[index].arducopter_disarm()
         raise TimeoutError(f'Arming not confirmed for drone(s): {missing}.')
+
+
+def _to_latlon(home, heading, fwd, right):
+    angle = math.radians(heading)
+    north = fwd * math.cos(angle) - right * math.sin(angle)
+    east = fwd * math.sin(angle) + right * math.cos(angle)
+    return (home[0] + north / 111319.5,
+            home[1] + east / (111319.5 * math.cos(math.radians(home[0])))), (north, east)
+
+
+def follow_pattern(fleet, homes, headings, pattern, altitude, period=0.1):
+    """Stream a continuous path to every drone; return worst tracking error (m).
+
+    Sends position + velocity feed-forward at 1/period Hz. All drones fly the
+    same pattern in their own home/heading frame, so the fleet shape is kept.
+    """
+    # Position + velocity used; accel, yaw and yaw-rate ignored.
+    type_mask = 0x0DC0
+    total = patterns.duration(pattern)
+    targets = []
+    start = time.monotonic()
+    worst = 0.0
+    next_send = 0.0
+    while True:
+        t = time.monotonic() - start
+        if t >= total:
+            break
+        if t >= next_send:
+            u, du_dt = patterns.phase_at(pattern, t)
+            u = min(u, pattern.u_end)
+            fwd, right, dfwd, dright = pattern.shape(u)
+            fwd_v, right_v = dfwd * du_dt, dright * du_dt
+            targets = []
+            for connection, home, heading in zip(fleet, homes, headings):
+                (lat, lon), _ = _to_latlon(home, heading, fwd, right)
+                angle = math.radians(heading)
+                v_n = fwd_v * math.cos(angle) - right_v * math.sin(angle)
+                v_e = fwd_v * math.sin(angle) + right_v * math.cos(angle)
+                targets.append((lat, lon))
+                connection.mav.set_position_target_global_int_send(
+                    int(time.monotonic() * 1000) & 0xffffffff,
+                    connection.target_system, connection.target_component,
+                    mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                    type_mask, int(lat * 1e7), int(lon * 1e7), float(altitude),
+                    v_n, v_e, 0, 0, 0, 0, 0, 0)
+            next_send += period
+        poll_all(fleet)
+        for connection, (lat, lon) in zip(fleet, targets):
+            msg = connection.last.get('GLOBAL_POSITION_INT')
+            if msg is not None:
+                d_n = (lat - msg.lat / 1e7) * 111319.5
+                d_e = (lon - msg.lon / 1e7) * 111319.5 * math.cos(math.radians(lat))
+                worst = max(worst, math.hypot(d_n, d_e))
+        time.sleep(0.02)
+    return worst
 
 
 def move_fleet(fleet, homes, headings, offset_ned, altitude, timeout=None):
