@@ -7,10 +7,21 @@ from . import patterns
 from .prompts import ask_float, ask_int
 
 
+LINE_SPACING = 3.0  # metres between neighbours in the line layout
+
+
 def collect_spawns(count):
-    mode = input('Spawn layout [auto/manual]: ').strip().lower()
-    while mode not in ('auto', 'manual'):
-        mode = input('Choose auto or manual: ').strip().lower()
+    mode = input('Spawn layout [auto/line/manual]: ').strip().lower()
+    while mode not in ('auto', 'line', 'manual'):
+        mode = input('Choose auto, line or manual: ').strip().lower()
+    if mode == 'line':
+        # Straight line along each drone's "right" axis, LINE_SPACING apart.
+        heading = random.SystemRandom().uniform(0, 360)
+        angle = math.radians(heading)
+        points = [(-i * LINE_SPACING * math.sin(angle), i * LINE_SPACING * math.cos(angle),
+                   0.0, heading) for i in range(count)]
+        print(f'Created a {LINE_SPACING:g} m spaced line with heading {heading:.1f} degrees.')
+        return points
     if mode == 'auto':
         heading = random.SystemRandom().uniform(0, 360)
         columns = math.ceil(math.sqrt(count))
@@ -48,17 +59,24 @@ def collect_spawns(count):
     return points
 
 
-PATTERN_CHOICES = ('waypoint', 'circle', 'sine', 'figure8')
+PATTERN_CHOICES = ('waypoint', 'circle', 'sine', 'figure8', 'wave')
 
 
-def collect_pattern(choice=None):
+def collect_pattern(choice=None, count=4):
     """Ask for the flight path; return a Pattern, or None for typed/map waypoints."""
     if choice is None:
-        choice = input('Flight path [waypoint/circle/sine/figure8] (default waypoint): ').strip().lower() or 'waypoint'
+        choice = input('Flight path [waypoint/circle/sine/figure8/wave] (default waypoint): ').strip().lower() or 'waypoint'
     while choice not in PATTERN_CHOICES:
-        choice = input('Choose waypoint, circle, sine or figure8: ').strip().lower()
+        choice = input('Choose waypoint, circle, sine, figure8 or wave: ').strip().lower()
     if choice == 'waypoint':
         return None
+    if choice == 'wave':
+        amp = ask_float('Wave height in metres (0.5-3): ', 0.5, 3)
+        min_period = math.ceil(amp * math.pi / patterns.MAX_WAVE_VSPEED * 10) / 10
+        period = ask_float(f'Seconds per up-and-down ({max(2, min_period):g}-12): ',
+                           max(2, min_period), 12)
+        cycles = ask_int('Number of waves per drone (1-5): ', 1, 5)
+        return patterns.wave(amp, period, cycles, count)
     speed = ask_float(f'Path speed in m/s (0.5-5, default suggestion {patterns.DEFAULT_SPEED:g}): ', 0.5, 5)
     if choice == 'circle':
         radius = ask_float('Circle radius in metres (2-14): ', 2, 14)

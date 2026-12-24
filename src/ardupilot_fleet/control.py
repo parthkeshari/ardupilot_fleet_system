@@ -194,6 +194,48 @@ def follow_pattern(fleet, homes, headings, pattern, altitude, period=0.1):
     return worst
 
 
+def follow_wave(fleet, homes, headings, wave, altitude, period=0.1):
+    """Hold the line at home and ripple the altitude down it; return worst (horiz, vert) error.
+
+    One shared clock drives every drone, so the delay between neighbours is
+    exactly wave.lag. Horizontal targets never change, which keeps the line.
+    """
+    type_mask = 0x0DC0  # position + velocity; accel, yaw, yaw rate ignored
+    total = patterns.wave_duration(wave)
+    stations = [(_to_latlon(h, hd, 0, 0))[0] for h, hd in zip(homes, headings)]
+    targets = []
+    worst_h = worst_v = 0.0
+    start = time.monotonic()
+    next_send = 0.0
+    while True:
+        t = time.monotonic() - start
+        if t >= total:
+            break
+        if t >= next_send:
+            targets = []
+            for index, (connection, (lat, lon)) in enumerate(zip(fleet, stations)):
+                up, climb = patterns.wave_height(wave, index, t)
+                targets.append((lat, lon, altitude + up))
+                # NED frame: positive vz is down.
+                connection.mav.set_position_target_global_int_send(
+                    int(time.monotonic() * 1000) & 0xffffffff,
+                    connection.target_system, connection.target_component,
+                    mavutil.mavlink.MAV_FRAME_GLOBAL_RELATIVE_ALT_INT,
+                    type_mask, int(lat * 1e7), int(lon * 1e7), float(altitude + up),
+                    0, 0, -climb, 0, 0, 0, 0, 0)
+            next_send += period
+        poll_all(fleet)
+        for connection, (lat, lon, alt) in zip(fleet, targets):
+            msg = connection.last.get('GLOBAL_POSITION_INT')
+            if msg is not None:
+                d_n = (lat - msg.lat / 1e7) * 111319.5
+                d_e = (lon - msg.lon / 1e7) * 111319.5 * math.cos(math.radians(lat))
+                worst_h = max(worst_h, math.hypot(d_n, d_e))
+                worst_v = max(worst_v, abs(msg.relative_alt / 1000.0 - alt))
+        time.sleep(0.02)
+    return worst_h, worst_v
+
+
 def move_fleet(fleet, homes, headings, offset_ned, altitude, timeout=None):
     if timeout is None:
         timeout = scaled_timeout(90, len(fleet))

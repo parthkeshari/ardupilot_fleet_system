@@ -70,3 +70,50 @@ def phase_at(pattern, t, ramp=3.0):
 
 def duration(pattern, ramp=3.0):
     return pattern.u_end / pattern.rate + ramp / 2
+
+
+# ---------------------------------------------------------------------------
+# Wave: a ripple of altitude travelling down a straight line of drones.
+# ---------------------------------------------------------------------------
+
+MAX_WAVE_VSPEED = 1.2  # m/s; ArduCopter's default guided descent limit is 1.5 m/s
+
+
+@dataclass(frozen=True)
+class Wave:
+    """Each drone repeats the same raised-cosine bump, delayed by its index.
+
+    height_i(t) = A/2 * (1 - cos(w * s)),  s = t - i*lag,  0 <= s <= cycles*T,  w = 2*pi/T
+    Outside that window the drone sits at its base altitude.
+    """
+    amplitude: float  # crest height above the base altitude, m
+    period: float     # seconds for one up-and-down bump
+    cycles: int       # bumps per drone
+    lag: float        # seconds between neighbours starting
+    count: int        # drones in the line
+    describe: str
+    length: float = 0.0  # no horizontal path; kept so it prints like a Pattern
+
+
+def wave(amplitude, period, cycles, count):
+    if amplitude * math.pi / period > MAX_WAVE_VSPEED:
+        raise ValueError(
+            f'Peak vertical speed {amplitude * math.pi / period:.2f} m/s exceeds '
+            f'{MAX_WAVE_VSPEED} m/s; use a longer period or a smaller amplitude.')
+    lag = period / count  # one crest spans the whole line
+    return Wave(amplitude, period, cycles, lag, count,
+                f'wave amp={amplitude:g} m period={period:g} s x{cycles}')
+
+
+def wave_height(w, index, t):
+    """(height above base altitude, climb rate) for drone `index` at time t."""
+    s = t - index * w.lag
+    if s <= 0 or s >= w.cycles * w.period:
+        return 0.0, 0.0
+    omega = 2 * math.pi / w.period
+    return (w.amplitude / 2 * (1 - math.cos(omega * s)),
+            w.amplitude / 2 * omega * math.sin(omega * s))
+
+
+def wave_duration(w, settle=1.0):
+    return (w.count - 1) * w.lag + w.cycles * w.period + settle

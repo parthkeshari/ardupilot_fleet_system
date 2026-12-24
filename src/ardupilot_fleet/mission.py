@@ -5,8 +5,9 @@ import time
 
 from pymavlink import mavutil
 
+from . import patterns
 from .control import (
-    arm_fleet, follow_pattern, mode, move_fleet, poll_all, set_param_fleet, wait_altitude,
+    arm_fleet, follow_pattern, follow_wave, mode, move_fleet, poll_all, set_param_fleet, wait_altitude,
     wait_ekf_ready, wait_gps_ready)
 
 
@@ -58,7 +59,15 @@ def mission(fleet, points, route, altitude, skip_ins_check=False, pattern=None):
         print('Waypoint reached; hovering 3 s.')
         time.sleep(3)
 
-    if pattern is not None:
+    if isinstance(pattern, patterns.Wave):
+        print(f'Flying {pattern.describe}: crest ripples drone 1 -> {pattern.count}, '
+              f'{pattern.lag:g} s between neighbours.')
+        horiz, vert = follow_wave(fleet, homes, [p[3] for p in points],
+                                  pattern, altitude)
+        print(f'Wave finished; worst line deviation {horiz:.1f} m, '
+              f'worst height error {vert:.1f} m.')
+        route = route or [(0, 0)]
+    elif pattern is not None:
         print(f'Flying {pattern.describe} (~{pattern.length:.0f} m).')
         worst = follow_pattern(fleet, homes, [p[3] for p in points], pattern, altitude)
         print(f'Pattern finished; worst tracking error {worst:.1f} m.')

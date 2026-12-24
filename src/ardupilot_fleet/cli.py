@@ -81,7 +81,7 @@ def main():
         parser.error('--ghost needs --skysim.')
     count = ask_int(f'Number of drones (1-{MAX_DRONES}): ', 1, MAX_DRONES)
     points = collect_spawns(count)
-    pattern = collect_pattern()
+    pattern = collect_pattern(count=count)
     route = collect_waypoints(points) if pattern is None else []
     swarm_path = SWARM_PATH
     run_dir = RUN_DIR
